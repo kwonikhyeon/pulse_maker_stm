@@ -18,13 +18,6 @@ static const GpioPin PWM_2_MEASURE_PIN{GPIOB, GPIO_PIN_5, "PB5/D4"};
 
 static const GpioPin STATUS_LED_PIN{GPIOA, GPIO_PIN_5, "PA5/LD2"};
 
-static const GpioPin LCD_SPI_SCK_PIN{GPIOA, GPIO_PIN_5, "PA5/D13/SPI1_SCK"};
-static const GpioPin LCD_SPI_MISO_PIN{GPIOA, GPIO_PIN_6, "PA6/D12/SPI1_MISO"};
-static const GpioPin LCD_SPI_MOSI_PIN{GPIOA, GPIO_PIN_7, "PA7/D11/SPI1_MOSI"};
-static const GpioPin LCD_CS_PIN{GPIOA, GPIO_PIN_4, "PA4/D10/LCD_CS"};
-static const GpioPin LCD_DC_PIN{GPIOB, GPIO_PIN_0, "PB0/LCD_DC"};
-static const GpioPin LCD_RST_PIN{GPIOB, GPIO_PIN_1, "PB1/LCD_RST"};
-
 static const GpioPin LPUART1_TX_PIN{GPIOA, GPIO_PIN_2, "PA2/LPUART1_TX"};
 static const GpioPin LPUART1_RX_PIN{GPIOA, GPIO_PIN_3, "PA3/LPUART1_RX"};
 
