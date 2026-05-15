@@ -85,8 +85,15 @@ bool init() {
 
   return true;
 }
-void clear()                                  {}
-void home()                                   {}
+void clear() {
+  writeCommand(0x01);
+  HAL_Delay(2);
+}
+
+void home() {
+  writeCommand(0x02);
+  HAL_Delay(2);
+}
 void setCursor(uint8_t col, uint8_t row) {
   static const uint8_t ROW_BASE[4] = {0x00, 0x40, 0x14, 0x54};
   if (row > 3) row = 3;
@@ -97,7 +104,25 @@ void setCursor(uint8_t col, uint8_t row) {
 void writeChar(char c) {
   writeData(static_cast<uint8_t>(c));
 }
-void writeString(const char *)                {}
-void writePadded(const char *, uint8_t)       {}
+void writeString(const char *s) {
+  if (s == nullptr) return;
+  while (*s) {
+    writeChar(*s++);
+  }
+}
+
+void writePadded(const char *s, uint8_t width) {
+  uint8_t written = 0;
+  if (s != nullptr) {
+    while (*s && written < width) {
+      writeChar(*s++);
+      ++written;
+    }
+  }
+  while (written < width) {
+    writeChar(' ');
+    ++written;
+  }
+}
 
 }  // namespace hd44780
