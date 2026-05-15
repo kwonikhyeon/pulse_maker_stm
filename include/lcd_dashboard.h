@@ -5,8 +5,9 @@
 
 namespace lcd_dashboard {
 
-bool init(SPI_HandleTypeDef &spi);
+bool init();
+bool init(SPI_HandleTypeDef &);
 bool isReady();
 void render(const DashboardState &state);
 
-}
+}  // namespace lcd_dashboard

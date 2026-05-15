@@ -1,204 +1,84 @@
 #include "lcd_dashboard.h"
 
-#include "pins.h"
+#include "hd44780.h"
+#include "system_config.h"
+#include "stm32g4xx_hal.h"
 
-#include <stddef.h>
-#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+namespace lcd_dashboard {
 
 namespace {
 
-constexpr uint16_t LCD_WIDTH = 480;
-constexpr uint16_t LCD_HEIGHT = 320;
-
-constexpr uint16_t COLOR_BACKGROUND = 0x0841;
-constexpr uint16_t COLOR_PANEL = 0x18E3;
-constexpr uint16_t COLOR_ACCENT = 0x07E0;
-constexpr uint16_t COLOR_WARNING = 0xF800;
-constexpr uint16_t COLOR_MUTED = 0x6B4D;
-
-SPI_HandleTypeDef *g_spi = nullptr;
 bool g_ready = false;
+char g_prevRow[4][21] = {{0}};
+uint32_t g_lastRenderMs = 0;
+uint8_t g_heartbeatIdx = 0;
+constexpr char HEARTBEAT[] = "|/-\\";
 
-void delayMs(uint32_t ms) {
-  HAL_Delay(ms);
-}
-
-void writePin(const GpioPin &pin, GPIO_PinState state) {
-  HAL_GPIO_WritePin(pin.port, pin.pin, state);
-}
-
-void select() {
-  writePin(LCD_CS_PIN, GPIO_PIN_RESET);
-}
-
-void deselect() {
-  writePin(LCD_CS_PIN, GPIO_PIN_SET);
-}
-
-bool transmit(const uint8_t *data, uint16_t len) {
-  if (g_spi == nullptr || data == nullptr || len == 0) {
-    return false;
-  }
-  return HAL_SPI_Transmit(g_spi, const_cast<uint8_t *>(data), len, 100) == HAL_OK;
-}
-
-bool writeCommand(uint8_t command) {
-  writePin(LCD_DC_PIN, GPIO_PIN_RESET);
-  select();
-  const bool ok = transmit(&command, 1);
-  deselect();
-  return ok;
-}
-
-bool writeData(const uint8_t *data, uint16_t len) {
-  writePin(LCD_DC_PIN, GPIO_PIN_SET);
-  select();
-  const bool ok = transmit(data, len);
-  deselect();
-  return ok;
-}
-
-bool writeData8(uint8_t value) {
-  return writeData(&value, 1);
-}
-
-void resetPanel() {
-  writePin(LCD_RST_PIN, GPIO_PIN_SET);
-  delayMs(5);
-  writePin(LCD_RST_PIN, GPIO_PIN_RESET);
-  delayMs(20);
-  writePin(LCD_RST_PIN, GPIO_PIN_SET);
-  delayMs(120);
-}
-
-void setAddressWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1) {
-  uint8_t data[4];
-
-  writeCommand(0x2A);
-  data[0] = static_cast<uint8_t>(x0 >> 8);
-  data[1] = static_cast<uint8_t>(x0 & 0xFF);
-  data[2] = static_cast<uint8_t>(x1 >> 8);
-  data[3] = static_cast<uint8_t>(x1 & 0xFF);
-  writeData(data, sizeof(data));
-
-  writeCommand(0x2B);
-  data[0] = static_cast<uint8_t>(y0 >> 8);
-  data[1] = static_cast<uint8_t>(y0 & 0xFF);
-  data[2] = static_cast<uint8_t>(y1 >> 8);
-  data[3] = static_cast<uint8_t>(y1 & 0xFF);
-  writeData(data, sizeof(data));
-
-  writeCommand(0x2C);
-}
-
-void rgb565ToRgb666(uint16_t color, uint8_t &r, uint8_t &g, uint8_t &b) {
-  r = static_cast<uint8_t>((color >> 8) & 0xF8);
-  g = static_cast<uint8_t>((color >> 3) & 0xFC);
-  b = static_cast<uint8_t>((color << 3) & 0xF8);
-}
-
-void fillRect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color) {
-  if (!g_ready || x >= LCD_WIDTH || y >= LCD_HEIGHT || w == 0 || h == 0) {
+void formatMeasField(char *out, const PulseMeasurement &m) {
+  if (!m.valid || m.periodUs == 0) {
+    memcpy(out, "   --", 6);
     return;
   }
-  if ((x + w) > LCD_WIDTH) {
-    w = LCD_WIDTH - x;
-  }
-  if ((y + h) > LCD_HEIGHT) {
-    h = LCD_HEIGHT - y;
-  }
-
-  uint8_t r;
-  uint8_t g;
-  uint8_t b;
-  rgb565ToRgb666(color, r, g, b);
-
-  uint8_t chunk[96];
-  for (size_t i = 0; i < sizeof(chunk); i += 3) {
-    chunk[i] = r;
-    chunk[i + 1] = g;
-    chunk[i + 2] = b;
-  }
-
-  setAddressWindow(x, y, static_cast<uint16_t>(x + w - 1), static_cast<uint16_t>(y + h - 1));
-  writePin(LCD_DC_PIN, GPIO_PIN_SET);
-  select();
-  uint32_t remainingBytes = static_cast<uint32_t>(w) * static_cast<uint32_t>(h) * 3U;
-  while (remainingBytes > 0) {
-    const uint16_t n = remainingBytes > sizeof(chunk)
-                           ? static_cast<uint16_t>(sizeof(chunk))
-                           : static_cast<uint16_t>(remainingBytes);
-    if (!transmit(chunk, n)) {
-      break;
-    }
-    remainingBytes -= n;
-  }
-  deselect();
+  uint32_t hz = 1000000UL / m.periodUs;
+  if (hz > 99999U) hz = 99999U;
+  snprintf(out, 6, "%5lu", static_cast<unsigned long>(hz));
 }
 
-uint16_t barWidthFromAdc(const DashboardChannel &ch) {
-  if (ch.adcMax <= 0 || ch.adcRaw <= 0) {
-    return 0;
+void formatStatusRow(char *out, const DashboardState &s, char heartbeat) {
+  const char *pwm = s.pwmEnabled ? "ON " : "OFF";
+  const char *can;
+  if (!s.hasReceivedCommand) {
+    can = "--";
+  } else if (s.canWatchdogTriggered) {
+    can = "WD";
+  } else {
+    can = "OK";
   }
-  const int raw = ch.adcRaw > ch.adcMax ? ch.adcMax : ch.adcRaw;
-  return static_cast<uint16_t>((static_cast<uint32_t>(raw) * 180U) /
-                               static_cast<uint32_t>(ch.adcMax));
+  snprintf(out, 21, "PWM:%s CAN:%s     %c", pwm, can, heartbeat);
 }
 
-void renderStaticLayout() {
-  fillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BACKGROUND);
-  fillRect(0, 0, LCD_WIDTH, 36, COLOR_PANEL);
-  fillRect(16, 56, 448, 84, COLOR_PANEL);
-  fillRect(16, 156, 448, 84, COLOR_PANEL);
-  fillRect(16, 256, 448, 42, COLOR_PANEL);
+void formatChannelRow(char *out, int idx, const DashboardChannel &ch) {
+  int freq = static_cast<int>(ch.commandedFrequencyHz + 0.5f);
+  if (freq < 0)     freq = 0;
+  if (freq > 99999) freq = 99999;
+  float duty = ch.commandedDutyPercent;
+  if (duty < 0.0f)   duty = 0.0f;
+  if (duty > 100.0f) duty = 100.0f;
+  snprintf(out, 21, "CH%d:%5dHz %5.1f%%  ", idx, freq, duty);
 }
 
-void renderChannelBars(const DashboardState &state) {
-  fillRect(40, 86, 180, 16, COLOR_MUTED);
-  fillRect(40, 86, barWidthFromAdc(state.ch1), 16, COLOR_ACCENT);
-
-  fillRect(40, 186, 180, 16, COLOR_MUTED);
-  fillRect(40, 186, barWidthFromAdc(state.ch2), 16, COLOR_ACCENT);
+void formatMeasureRow(char *out, const DashboardState &s) {
+  char m1[6];
+  char m2[6];
+  formatMeasField(m1, s.ch1.measurement);
+  formatMeasField(m2, s.ch2.measurement);
+  snprintf(out, 21, "M1:%s M2:%s   ", m1, m2);
 }
 
-void renderStatusBand(const DashboardState &state) {
-  const uint16_t color = state.pwmEnabled && !state.canWatchdogTriggered
-                             ? COLOR_ACCENT
-                             : COLOR_WARNING;
-  fillRect(440, 8, 24, 20, color);
-}
-
-bool initIli9488() {
-  resetPanel();
-
-  writeCommand(0x01);
-  delayMs(120);
-
-  writeCommand(0x11);
-  delayMs(120);
-
-  writeCommand(0x3A);
-  writeData8(0x66);
-
-  writeCommand(0x36);
-  writeData8(0x28);
-
-  writeCommand(0x29);
-  delayMs(20);
-
-  g_ready = true;
-  renderStaticLayout();
-  return true;
+void renderStaticLabels() {
+  hd44780::clear();
+  memset(g_prevRow, 0, sizeof(g_prevRow));
 }
 
 }  // namespace
 
-namespace lcd_dashboard {
+bool init() {
+  if (!hd44780::init()) {
+    g_ready = false;
+    return false;
+  }
+  renderStaticLabels();
+  g_ready = true;
+  g_lastRenderMs = 0;
+  g_heartbeatIdx = 0;
+  return true;
+}
 
-bool init(SPI_HandleTypeDef &spi) {
-  g_spi = &spi;
-  g_ready = false;
-  return initIli9488();
+bool init(SPI_HandleTypeDef &) {
+  return init();
 }
 
 bool isReady() {
@@ -206,12 +86,28 @@ bool isReady() {
 }
 
 void render(const DashboardState &state) {
-  if (!g_ready) {
-    return;
-  }
+  if (!g_ready) return;
 
-  renderStatusBand(state);
-  renderChannelBars(state);
+  const uint32_t now = HAL_GetTick();
+  if (now - g_lastRenderMs < LCD_DASHBOARD_INTERVAL_MS) return;
+  g_lastRenderMs = now;
+
+  char row[4][21];
+  formatStatusRow(row[0], state, HEARTBEAT[g_heartbeatIdx]);
+  formatChannelRow(row[1], 1, state.ch1);
+  formatChannelRow(row[2], 2, state.ch2);
+  formatMeasureRow(row[3], state);
+  g_heartbeatIdx = (g_heartbeatIdx + 1) & 0x03;
+
+  for (int r = 0; r < 4; ++r) {
+    if (memcmp(row[r], g_prevRow[r], 20) != 0) {
+      hd44780::setCursor(0, static_cast<uint8_t>(r));
+      for (int c = 0; c < 20; ++c) {
+        hd44780::writeChar(row[r][c]);
+      }
+      memcpy(g_prevRow[r], row[r], 21);
+    }
+  }
 }
 
 }  // namespace lcd_dashboard
