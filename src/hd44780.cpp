@@ -55,7 +55,36 @@ void delayUs(uint32_t us) {
   while ((DWT->CYCCNT - start) < cycles) { /* busy-wait */ }
 }
 
-bool init()                                   { return false; }
+bool init() {
+  enableDwt();
+
+  writePin(LCD_RS_PIN, GPIO_PIN_RESET);
+  writePin(LCD_E_PIN, GPIO_PIN_RESET);
+
+  HAL_Delay(50);
+
+  writePin(LCD_RS_PIN, GPIO_PIN_RESET);
+  writeNibble(0x3);
+  HAL_Delay(5);
+
+  writeNibble(0x3);
+  delayUs(150);
+
+  writeNibble(0x3);
+  delayUs(150);
+
+  writeNibble(0x2);
+  delayUs(150);
+
+  writeCommand(0x28);
+  writeCommand(0x08);
+  writeCommand(0x01);
+  HAL_Delay(2);
+  writeCommand(0x06);
+  writeCommand(0x0C);
+
+  return true;
+}
 void clear()                                  {}
 void home()                                   {}
 void setCursor(uint8_t, uint8_t)              {}
