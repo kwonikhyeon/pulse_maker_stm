@@ -77,11 +77,6 @@ bool init() {
   return true;
 }
 
-// Temporary SPI-compatible shim; removed in Task 11.
-bool init(SPI_HandleTypeDef &) {
-  return init();
-}
-
 bool isReady() {
   return g_ready;
 }
