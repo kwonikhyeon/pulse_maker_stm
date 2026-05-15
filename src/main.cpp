@@ -1057,9 +1057,7 @@ void loop() {
       lastDashboardRenderMs = nowMs;
     }
 
-    if (lcdDashboardDue &&
-        (!hasRenderedLcdDashboard ||
-         dashboardChangedMeaningfully(state, lastRenderedLcdDashboard))) {
+    if (lcdDashboardDue) {
       lcd_dashboard::render(state);
       lastRenderedLcdDashboard = state;
       hasRenderedLcdDashboard = true;
