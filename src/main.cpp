@@ -762,22 +762,21 @@ void MX_GPIO_Init() {
   }
 
   if (LCD_DASHBOARD_ENABLED) {
-    setPin(LCD_CS_PIN, GPIO_PIN_SET);
-    setPin(LCD_DC_PIN, GPIO_PIN_SET);
-    setPin(LCD_RST_PIN, GPIO_PIN_SET);
+    // HD44780 4-bit: RS, E, D4, D5, D6, D7 (all on GPIOB)
+    setPin(LCD_RS_PIN, GPIO_PIN_RESET);
+    setPin(LCD_E_PIN,  GPIO_PIN_RESET);
+    setPin(LCD_D4_PIN, GPIO_PIN_RESET);
+    setPin(LCD_D5_PIN, GPIO_PIN_RESET);
+    setPin(LCD_D6_PIN, GPIO_PIN_RESET);
+    setPin(LCD_D7_PIN, GPIO_PIN_RESET);
 
     gpio = {};
-    gpio.Pin = LCD_CS_PIN.pin;
+    gpio.Pin = LCD_RS_PIN.pin | LCD_E_PIN.pin |
+               LCD_D4_PIN.pin | LCD_D5_PIN.pin |
+               LCD_D6_PIN.pin | LCD_D7_PIN.pin;
     gpio.Mode = GPIO_MODE_OUTPUT_PP;
     gpio.Pull = GPIO_NOPULL;
-    gpio.Speed = GPIO_SPEED_FREQ_HIGH;
-    HAL_GPIO_Init(LCD_CS_PIN.port, &gpio);
-
-    gpio = {};
-    gpio.Pin = LCD_DC_PIN.pin | LCD_RST_PIN.pin;
-    gpio.Mode = GPIO_MODE_OUTPUT_PP;
-    gpio.Pull = GPIO_NOPULL;
-    gpio.Speed = GPIO_SPEED_FREQ_HIGH;
+    gpio.Speed = GPIO_SPEED_FREQ_LOW;
     HAL_GPIO_Init(GPIOB, &gpio);
   }
 
