@@ -1,0 +1,66 @@
+#include "hd44780.h"
+
+#include "pins.h"
+#include "stm32g4xx_hal.h"
+
+namespace hd44780 {
+
+namespace {
+
+bool g_dwtReady = false;
+
+void enableDwt() {
+  if (g_dwtReady) return;
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+  DWT->CYCCNT = 0;
+  g_dwtReady = true;
+}
+
+void writePin(const GpioPin &pin, GPIO_PinState state) {
+  HAL_GPIO_WritePin(pin.port, pin.pin, state);
+}
+
+void pulseE() {
+  writePin(LCD_E_PIN, GPIO_PIN_SET);
+  delayUs(1);
+  writePin(LCD_E_PIN, GPIO_PIN_RESET);
+  delayUs(1);
+}
+
+void writeNibble(uint8_t nibble) {
+  writePin(LCD_D4_PIN, (nibble & 0x1) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+  writePin(LCD_D5_PIN, (nibble & 0x2) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+  writePin(LCD_D6_PIN, (nibble & 0x4) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+  writePin(LCD_D7_PIN, (nibble & 0x8) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+  pulseE();
+}
+
+void writeByte(uint8_t value, bool isData) {
+  writePin(LCD_RS_PIN, isData ? GPIO_PIN_SET : GPIO_PIN_RESET);
+  writeNibble((value >> 4) & 0x0F);
+  writeNibble(value & 0x0F);
+  delayUs(50);
+}
+
+void writeCommand(uint8_t cmd) { writeByte(cmd, false); }
+void writeData(uint8_t d)      { writeByte(d, true); }
+
+}  // namespace
+
+void delayUs(uint32_t us) {
+  enableDwt();
+  const uint32_t start = DWT->CYCCNT;
+  const uint32_t cycles = us * (SystemCoreClock / 1000000U);
+  while ((DWT->CYCCNT - start) < cycles) { /* busy-wait */ }
+}
+
+bool init()                                   { return false; }
+void clear()                                  {}
+void home()                                   {}
+void setCursor(uint8_t, uint8_t)              {}
+void writeChar(char)                          {}
+void writeString(const char *)                {}
+void writePadded(const char *, uint8_t)       {}
+
+}  // namespace hd44780
