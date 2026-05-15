@@ -87,8 +87,16 @@ bool init() {
 }
 void clear()                                  {}
 void home()                                   {}
-void setCursor(uint8_t, uint8_t)              {}
-void writeChar(char)                          {}
+void setCursor(uint8_t col, uint8_t row) {
+  static const uint8_t ROW_BASE[4] = {0x00, 0x40, 0x14, 0x54};
+  if (row > 3) row = 3;
+  if (col > 19) col = 19;
+  writeCommand(0x80 | (ROW_BASE[row] + col));
+}
+
+void writeChar(char c) {
+  writeData(static_cast<uint8_t>(c));
+}
 void writeString(const char *)                {}
 void writePadded(const char *, uint8_t)       {}
 
