@@ -1016,8 +1016,7 @@ void setup() {
     MX_FDCAN1_Init();
   }
   if (LCD_DASHBOARD_ENABLED) {
-    MX_SPI1_Init();
-    if (!lcd_dashboard::init(hspi1)) {
+    if (!lcd_dashboard::init()) {
       fatal("LCD dashboard init failed");
     }
   }
