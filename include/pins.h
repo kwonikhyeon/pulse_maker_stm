@@ -32,7 +32,7 @@ static const GpioPin FDCAN1_RX_PIN{GPIOA, GPIO_PIN_11, "PA11/FDCAN1_RX"};
 static const GpioPin FDCAN1_TX_PIN{GPIOA, GPIO_PIN_12, "PA12/FDCAN1_TX"};
 
 static const GpioPin LCD_RS_PIN{GPIOB, GPIO_PIN_11, "PB11/LCD_RS"};
-static const GpioPin LCD_E_PIN {GPIOB, GPIO_PIN_12, "PB12/LCD_E"};
+static const GpioPin LCD_E_PIN{GPIOB, GPIO_PIN_12, "PB12/LCD_E"};
 static const GpioPin LCD_D4_PIN{GPIOB, GPIO_PIN_13, "PB13/LCD_D4"};
 static const GpioPin LCD_D5_PIN{GPIOB, GPIO_PIN_14, "PB14/LCD_D5"};
 static const GpioPin LCD_D6_PIN{GPIOB, GPIO_PIN_15, "PB15/LCD_D6"};
